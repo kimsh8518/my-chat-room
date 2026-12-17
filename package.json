@@ -1,0 +1,8 @@
+{
+  "name": "f1-paddock-chat",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": { "start": "node server.js" },
+  "engines": { "node": "22.x" },
+  "dependencies": { "express": "^5.1.0", "socket.io": "^4.8.1" }
+}

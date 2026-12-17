@@ -1,0 +1,237 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>F1 PADDOCK | TEAM RADIO</title>
+<style>
+:root { color-scheme:dark; --main:#ff313b; --bg:#090a0c; --ink:#f5f5f6; --muted:#a7abb4; --panel:#14161b; --line:#30333c; }
+* { box-sizing:border-box; }
+body { margin:0; font:15px/1.55 system-ui,-apple-system,sans-serif; color:var(--ink); background:radial-gradient(ellipse at top right,#381116 0,transparent 45%), repeating-linear-gradient(135deg,#ffffff03 0 1px,transparent 1px 7px),var(--bg); min-height:100dvh; display:grid; place-items:center; padding:20px 14px; }
+main { width:min(100%,760px); padding:clamp(18px,4vw,32px); background:#14161bf5; border:1px solid var(--line); border-top:4px solid var(--main); border-radius:5px 5px 24px 5px; box-shadow:0 22px 70px #0009; position:relative; overflow:hidden; }
+.brand { display:flex; align-items:center; justify-content:space-between; gap:12px; padding-bottom:19px; margin-bottom:22px; border-bottom:1px solid var(--line); }
+.wordmark { font-size:20px; letter-spacing:-.8px; font-weight:950; font-style:italic; }
+.wordmark b { color:var(--main); }
+.kicker { font:700 10px/1.5 ui-monospace,monospace; letter-spacing:2px; color:var(--muted); }
+.flag { width:44px; height:28px; flex-shrink:0; background:conic-gradient(#fff 25%,#26282e 0 50%,#fff 0 75%,#26282e 0) 0 0/14px 14px; transform:skewX(-15deg); border:1px solid #51535a; }
+h1 { margin:4px 0 8px; font-size:clamp(32px,7vw,52px); line-height:1.05; font-weight:950; font-style:italic; letter-spacing:-1.8px; }
+h2 { font-size:14px; margin:14px 0 8px; }
+p { margin:8px 0 16px; }
+small,.muted { color:var(--muted); }
+#intro { color:#c4c7ce; }
+#status { background:#0d0f13; border:1px solid var(--line); border-left:3px solid #f6b944; padding:12px; border-radius:3px; }
+#status.open { border-left-color:#44df8a; }
+input,button { font:inherit; border-radius:5px; padding:12px 14px; }
+input { min-width:0; width:100%; border:1px solid #40434c; background:#090b0f; color:var(--ink); }
+input:focus-visible,button:focus-visible,summary:focus-visible { outline:2px solid #fff; outline-offset:3px; }
+button { border:1px solid transparent; background:var(--main); color:#fff; font-weight:800; cursor:pointer; }
+button:disabled { opacity:.4; cursor:not-allowed; }
+button.danger { background:#37141a; border-color:#84313b; color:#ff9ca1; }
+button.secondary { background:#242730; color:var(--ink); border-color:#3a3e49; }
+form,.line { display:flex; gap:8px; align-items:center; }
+form button,.line button { flex-shrink:0; }
+details { margin-top:26px; border-top:1px solid var(--line); padding-top:14px; }
+details form { margin-top:12px; }
+summary { cursor:pointer; color:var(--muted); font-size:13px; }
+.lights { display:flex; gap:9px; margin:24px 0; }
+.lights span { width:22px; height:22px; border-radius:50%; background:#341318; border:2px solid #6c242d; animation:light 1.6s ease-in-out infinite alternate; }
+.lights span:nth-child(2){animation-delay:.12s}.lights span:nth-child(3){animation-delay:.24s}.lights span:nth-child(4){animation-delay:.36s}.lights span:nth-child(5){animation-delay:.48s}
+@keyframes light { to { background:#ff313b; box-shadow:0 0 14px #ff313b88; } }
+@media(prefers-reduced-motion:reduce){.lights span{animation:none;background:#ff313b}}
+#messages { height:clamp(200px,38dvh,360px); overflow:auto; background:#090b0f; padding:12px; border:1px solid var(--line); border-radius:5px; margin:14px 0; }
+#messages:empty::before { content:'RADIO CHECK · 아직 메시지가 없습니다.'; color:var(--muted); font-size:12px; }
+.msg { background:#1c1f26; border-left:2px solid #575c68; padding:10px 12px; margin:0 0 8px; border-radius:3px; overflow-wrap:anywhere; white-space:pre-wrap; }
+.msg small { display:block; margin-bottom:3px; color:#c9cbd1; font-weight:700; }
+.msg.host-message { border-left-color:var(--main); }
+#admin { margin-top:18px; padding:16px; background:#1e181b; border:1px solid #573139; border-radius:5px; }
+#people { display:flex; flex-wrap:wrap; gap:6px; }
+.person { display:inline-flex; gap:6px; align-items:center; background:#252831; padding:5px 9px; border-radius:4px; overflow-wrap:anywhere; max-width:100%; }
+.person.host-person { color:#ffb3b7; border:1px solid #84313b; }
+.person button,#pending button { padding:5px 9px; font-size:13px; }
+#pending .line { margin:8px 0; flex-wrap:wrap; }
+#pending span { flex:1; overflow-wrap:anywhere; }
+#notice { background:#392b14; border-left:3px solid #f6b944; color:#ffe0a0; padding:10px; border-radius:3px; overflow-wrap:anywhere; }
+#feedback { color:#ffadb1; margin:12px 0 0; overflow-wrap:anywhere; }
+.footer { border-top:1px solid var(--line); padding-top:12px; margin-top:20px; display:flex; justify-content:space-between; gap:8px; flex-wrap:wrap; }
+[hidden] { display:none !important; }
+@media(max-width:380px){#joinForm,#hostForm,#noticeForm{flex-direction:column;align-items:stretch}input,button{padding:10px} .wordmark{font-size:18px}}
+
+/* Borderless team logo strip */
+.brand { flex-wrap:wrap; gap:16px; }
+.brand > div:first-child { flex-shrink:0; }
+.grid-brand { display:flex; align-items:center; gap:15px; width:100%; min-width:0; }
+.flag { border:0; opacity:.9; }
+.team-logos { display:flex; align-items:center; justify-content:space-evenly; flex-wrap:wrap; gap:10px 8px; flex:1; min-width:0; }
+.team-logo { display:grid; place-items:center; width:44px; height:34px; padding:0; box-shadow:none; background:transparent; border:0; border-radius:0; color:#fff; transition:transform .18s ease; }
+.team-logo img { display:block; width:100%; height:28px; object-fit:contain; background:transparent; mix-blend-mode:normal; filter:none; }
+.team-logo span { font:800 11px/1 ui-monospace,monospace; color:var(--team); }
+.team-logo:hover { transform:translateY(-2px) scale(1.07); }
+@media(max-width:600px) { .grid-brand { align-items:center; gap:12px; } .team-logos { display:grid; grid-template-columns:repeat(6,minmax(0,1fr)); gap:8px; } .team-logo { width:100%; height:29px; } .team-logo img { height:24px; } }
+@media(max-width:380px) { .team-logos { grid-template-columns:repeat(4,minmax(0,1fr)); } }
+@media(prefers-reduced-motion:reduce) { .team-logo { transition:none; } }
+</style>
+</head>
+<body>
+<main>
+<header class="brand"><div><div class="wordmark"><b>F1</b> PADDOCK</div><div class="kicker">UNOFFICIAL FAN CHAT · TEAM RADIO</div></div><div class="grid-brand"><div class="flag" aria-hidden="true"></div><div class="team-logos" aria-label="2026 F1 팀 11개">
+  <div class="team-logo" style="--team:#e80020" title="Ferrari"><img src="https://media.formula1.com/image/upload/c_fit,h_64/q_auto/v1740000000/common/f1/2026/ferrari/2026ferrarilogo.webp" alt="Ferrari" referrerpolicy="no-referrer"><span hidden aria-label="Ferrari">FER</span></div>
+  <div class="team-logo" style="--team:#ff8000" title="McLaren"><img src="https://media.formula1.com/image/upload/c_fit,h_64/q_auto/v1740000000/common/f1/2026/mclaren/2026mclarenlogo.webp" alt="McLaren" referrerpolicy="no-referrer"><span hidden aria-label="McLaren">MCL</span></div>
+  <div class="team-logo" style="--team:#27f4d2" title="Mercedes"><img src="https://media.formula1.com/image/upload/c_fit,h_64/q_auto/v1740000000/common/f1/2026/mercedes/2026mercedeslogowhite.webp" alt="Mercedes" referrerpolicy="no-referrer"><span hidden aria-label="Mercedes">MER</span></div>
+  <div class="team-logo" style="--team:#3671c6" title="Red Bull Racing"><img src="https://media.formula1.com/image/upload/c_fit,h_64/q_auto/v1740000000/common/f1/2026/redbullracing/2026redbullracinglogo.webp" alt="Red Bull Racing" referrerpolicy="no-referrer"><span hidden aria-label="Red Bull Racing">RBR</span></div>
+  <div class="team-logo" style="--team:#229971" title="Aston Martin"><img src="https://media.formula1.com/image/upload/c_fit,h_64/q_auto/v1740000000/common/f1/2026/astonmartin/2026astonmartinlogowhite.webp" alt="Aston Martin" referrerpolicy="no-referrer"><span hidden aria-label="Aston Martin">AMR</span></div>
+  <div class="team-logo" style="--team:#64c4ff" title="Williams"><img src="https://media.formula1.com/image/upload/c_fit,h_64/q_auto/v1740000000/common/f1/2026/williams/2026williamslogo.webp" alt="Williams" referrerpolicy="no-referrer"><span hidden aria-label="Williams">WIL</span></div>
+  <div class="team-logo" style="--team:#ff87bc" title="Alpine"><img src="https://media.formula1.com/image/upload/c_fit,h_64/q_auto/v1740000000/common/f1/2026/alpine/2026alpinelogo.webp" alt="Alpine" referrerpolicy="no-referrer"><span hidden aria-label="Alpine">ALP</span></div>
+  <div class="team-logo" style="--team:#6692ff" title="Racing Bulls"><img src="https://media.formula1.com/image/upload/c_fit,h_64/q_auto/v1740000000/common/f1/2026/racingbulls/2026racingbullslogowhite.webp" alt="Racing Bulls" referrerpolicy="no-referrer"><span hidden aria-label="Racing Bulls">RB</span></div>
+  <div class="team-logo" style="--team:#b6babd" title="Haas"><img src="https://media.formula1.com/image/upload/c_fit,h_64/q_auto/v1740000000/common/f1/2026/haas/2026haaslogo.webp" alt="Haas" referrerpolicy="no-referrer"><span hidden aria-label="Haas">HAA</span></div>
+  <div class="team-logo" style="--team:#ff2d00" title="Audi"><img src="https://media.formula1.com/image/upload/c_fit,h_64/q_auto/v1740000000/common/f1/2026/audi/2026audilogo.webp" alt="Audi" referrerpolicy="no-referrer"><span hidden aria-label="Audi">AUD</span></div>
+  <div class="team-logo" style="--team:#c7a96b" title="Cadillac"><img src="https://media.formula1.com/image/upload/c_fit,h_64/q_auto/v1740000000/common/f1/2026/cadillac/2026cadillaclogo.webp" alt="Cadillac" referrerpolicy="no-referrer"><span hidden aria-label="Cadillac">CAD</span></div>
+</div></div></header>
+<section id="gate">
+  <div class="kicker">01 / PADDOCK ENTRY</div>
+  <h1>WELCOME TO THE F1 CHAT</h1>
+  <p id="intro"></p>
+  <p id="status" class="muted">서버에 연결 중...</p>
+  <form id="joinForm">
+    <input id="nick" placeholder="닉네임" maxlength="20" required aria-label="닉네임">
+    <button id="joinBtn" disabled>입장 요청하기</button>
+  </form>
+  <details><summary>방장 입장</summary>
+    <form id="hostForm">
+      <input id="password" type="password" placeholder="방장 암호" required aria-label="방장 암호">
+      <button id="hostBtn" disabled>방장으로 입장</button>
+    </form>
+  </details>
+  <p><small>아는 사람과만 이용하고 개인정보는 올리지 마세요.</small></p>
+</section>
+<section id="waiting" hidden>
+  <div class="kicker">02 / WAITING FOR CLEARANCE</div>
+  <div class="lights" aria-hidden="true"><span></span><span></span><span></span><span></span><span></span></div>
+  <h1>입장 확인 중</h1>
+  <p>방장이 수락하면 바로 들어가요.</p>
+  <button class="secondary" onclick="location.reload()">요청 취소</button>
+</section>
+<section id="chat" hidden>
+  <div class="kicker">03 / LIVE TEAM RADIO</div>
+  <h1 class="roomName"></h1>
+  <h2 id="count">참여 중인 사람</h2>
+  <div id="people"></div>
+  <p id="notice" hidden></p>
+  <div id="messages" role="log" aria-label="대화창"></div>
+  <form id="messageForm">
+    <input id="message" placeholder="메시지를 입력하세요" maxlength="500" required aria-label="메시지">
+    <button>보내기</button>
+  </form>
+  <section id="admin" hidden>
+    <div class="kicker">RACE CONTROL / ADMIN ONLY</div>
+    <h2>레이스 컨트롤 · 방장 관리</h2>
+    <h2>피트 레인 · 입장 대기 명단</h2>
+    <div id="pending"></div>
+    <form id="noticeForm">
+      <input id="noticeInput" placeholder="레이스 공지 (빈칸 등록 시 삭제)" maxlength="200" aria-label="공지">
+      <button>공지 등록</button>
+    </form>
+    <p><button class="danger" id="closeBtn">방 닫기</button></p>
+  </section>
+  <p><button class="secondary" id="leaveBtn">나가기</button></p>
+</section>
+<p id="feedback" role="status"></p>
+<footer class="footer"><span class="kicker">CHECKERED FLAG / FAN PROJECT</span><span class="kicker">NOT AN OFFICIAL F1 SERVICE</span></footer>
+</main>
+<script src="/socket.io/socket.io.js"></script>
+<script>
+// 이 두 줄과 CSS의 --main, --bg를 바꾸면 방을 꾸밀 수 있습니다.
+const ROOM = 'F1 PADDOCK';
+const INTRO = 'F1 팬들이 모여 그랑프리, 드라이버, 팀과 레이스 전략을 이야기하는 공간.';
+const $ = id => document.getElementById(id);
+document.querySelectorAll('.roomName').forEach(el => el.textContent = ROOM);
+document.title = ROOM; $('intro').textContent = INTRO;
+document.querySelectorAll('.team-logo img').forEach(img => {
+  const fallback = () => { img.hidden = true; img.nextElementSibling.hidden = false; };
+  img.addEventListener('error', fallback);
+  if (img.complete && !img.naturalWidth) fallback();
+});
+const socket = io();
+let isHost = false;
+const feedback = text => $('feedback').textContent = text;
+function show(page) {
+  for (const id of ['gate','waiting','chat']) $(id).hidden = id !== page;
+}
+function reset(text) {
+  isHost = false; $('admin').hidden = true;
+  $('messages').replaceChildren(); $('people').replaceChildren(); $('pending').replaceChildren();
+  $('message').value = ''; $('noticeInput').value = ''; $('notice').hidden = true;
+  show('gate'); feedback(text);
+}
+function onForm(id, action) {
+  $(id).addEventListener('submit', e => {
+    e.preventDefault();
+    if (socket.connected) action();
+    else feedback('서버에 연결되지 않았습니다.');
+  });
+}
+function button(label, action, danger = false) {
+  const b = document.createElement('button'); b.type = 'button'; b.textContent = label;
+  if (danger) b.className = 'danger';
+  b.onclick = action; return b;
+}
+onForm('joinForm', () => socket.emit('join', $('nick').value));
+onForm('hostForm', () => { socket.emit('hostLogin', $('password').value); $('password').value = ''; });
+onForm('messageForm', () => {
+  const text = $('message').value.trim();
+  if (text) { socket.emit('message', text); $('message').value = ''; }
+});
+onForm('noticeForm', () => { socket.emit('notice', $('noticeInput').value); $('noticeInput').value = ''; });
+$('closeBtn').onclick = () => { if (confirm('모든 참여자의 채팅방을 닫을까요?')) socket.emit('closeRoom'); };
+$('leaveBtn').onclick = () => { if (!isHost || confirm('방장이 나가면 방이 닫힙니다. 나갈까요?')) location.reload(); };
+socket.on('status', open => {
+  $('status').textContent = open ? '방이 열렸어요. 입장을 요청하세요.' : '방장이 먼저 들어와야 입장할 수 있어요.';
+  $('status').classList.toggle('open', open);
+  $('joinBtn').disabled = !open; $('hostBtn').disabled = open;
+});
+socket.on('waiting', () => { show('waiting'); feedback(''); });
+function setNotice(text) { $('notice').hidden = !text; $('notice').textContent = '📌 ' + text; }
+socket.on('entered', data => {
+  isHost = data.host; $('admin').hidden = !isHost;
+  $('messages').replaceChildren(); setNotice(data.notice); show('chat'); feedback('');
+});
+socket.on('people', people => {
+  $('count').textContent = `참여 중인 사람 ${people.length}명`;
+  $('people').replaceChildren();
+  for (const person of people) {
+    const el = document.createElement('span'); el.className = person.host ? 'person host-person' : 'person'; el.textContent = person.host ? 'RACE CONTROL · ' + person.name : person.name;
+    if (isHost && !person.host) el.append(button('내보내기', () => { if (confirm(`${person.name}님을 내보낼까요?`)) socket.emit('kick', person.id); }, true));
+    $('people').append(el);
+  }
+});
+socket.on('pending', people => {
+  if (!isHost) return;
+  $('pending').replaceChildren();
+  if (!people.length) $('pending').textContent = '대기 중인 사람이 없습니다.';
+  for (const person of people) {
+    const row = document.createElement('div'); row.className = 'line';
+    const name = document.createElement('span'); name.textContent = person.name;
+    row.append(name, button('수락', () => socket.emit('decision', {id:person.id, accept:true})), button('거절', () => socket.emit('decision', {id:person.id, accept:false}), true));
+    $('pending').append(row);
+  }
+});
+socket.on('message', data => {
+  const el = document.createElement('div'); el.className = data.name === '방장' ? 'msg host-message' : 'msg';
+  const meta = document.createElement('small'); meta.textContent = `${data.name} · ${new Date(data.time).toLocaleTimeString('ko-KR',{hour:'2-digit',minute:'2-digit'})}`;
+  el.append(meta, document.createTextNode(data.text)); $('messages').append(el);
+  if ($('messages').children.length > 200) $('messages').firstElementChild.remove();
+  $('messages').scrollTop = $('messages').scrollHeight;
+});
+socket.on('notice', setNotice);
+socket.on('problem', feedback);
+socket.on('exit', reset);
+function offline() {
+  reset('연결이 끊겼습니다. 다시 연결되면 입장해 주세요.');
+  $('joinBtn').disabled = $('hostBtn').disabled = true;
+  $('status').textContent = '서버에 연결 중...';
+  $('status').classList.remove('open');
+}
+socket.on('disconnect', offline);
+socket.on('connect_error', offline);
+</script>
+</body>
+</html>
