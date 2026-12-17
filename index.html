@@ -77,6 +77,20 @@ summary { cursor:pointer; color:var(--muted); font-size:13px; }
 .msg.own-message { align-self:flex-end; background:#491e25; border-left:0; border-right:2px solid var(--main); border-radius:12px 3px 12px 12px; }
 .msg.own-message small { color:#ffd0d2; text-align:right; }
 @media(max-width:380px) { .msg { max-width:90%; } }
+
+/* Watch party – native YouTube controls stay visible. */
+#watchParty { margin:18px 0; padding:14px; border:1px solid var(--line); border-top:2px solid var(--main); border-radius:5px; background:#0d0f13; }
+.watch-head { display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap; }
+.watch-head h2 { font-size:20px; font-style:italic; margin:0; }
+#watchVideo { width:100%; aspect-ratio:16/9; min-height:200px; background:#08090b; margin:12px 0; }
+#watchVideo iframe,#ytPlayer { width:100%; height:100%; min-height:200px; border:0; }
+#watchParty .watch-actions { display:flex; flex-wrap:wrap; gap:8px; align-items:center; margin-top:10px; }
+#watchParty .watch-actions button { font-size:12px; padding:8px 10px; }
+#watchParty a { color:#cbd4ff; font-size:12px; }
+#watchInfo { font-size:12px; margin:8px 0; color:var(--muted); }
+#watchLinkForm { margin-top:12px; flex-wrap:wrap; }
+#watchLinkForm input { flex:1; min-width:130px; }
+
 </style>
 </head>
 <body>
@@ -124,6 +138,21 @@ summary { cursor:pointer; color:var(--muted); font-size:13px; }
   <h2 id="count">참여 중인 사람</h2>
   <div id="people"></div>
   <p id="notice" hidden></p>
+  <section id="watchParty" aria-label="유튜브 같이 보기">
+    <div class="watch-head"><h2>WATCH PARTY</h2><span class="kicker">YOUTUBE / LIVE SYNC</span></div>
+    <p id="watchInfo" role="status">방장이 유튜브 영상을 등록하면 여기에 표시됩니다.</p>
+    <div id="watchVideo" hidden><div id="ytPlayer"></div></div>
+    <div class="watch-actions" id="watchActions" hidden>
+      <button type="button" class="secondary" id="followBtn">방장과 같이 보기</button>
+      <button type="button" class="secondary" id="syncBtn" hidden>지금 위치 동기화</button>
+      <button type="button" class="secondary" id="publishBtn" hidden>재생 상태 공유</button>
+      <a id="ytLink" target="_blank" rel="noopener noreferrer">YouTube에서 열기</a>
+    </div>
+    <div id="watchAdmin" hidden>
+      <form id="watchLinkForm"><input id="watchLinkInput" type="text" maxlength="500" required placeholder="유튜브 영상 링크" aria-label="유튜브 영상 링크"><button>영상 등록</button></form>
+      <div class="watch-actions"><button id="clearWatchBtn" type="button" class="secondary">영상 내리기</button></div>
+    </div>
+  </section>
   <div id="messages" role="log" aria-label="대화창"></div>
   <form id="messageForm">
     <input id="message" placeholder="메시지를 입력하세요" maxlength="500" required aria-label="메시지">
@@ -167,6 +196,7 @@ function show(page) {
 }
 function reset(text) {
   isHost = false; ownName = null; $('admin').hidden = true;
+  $('watchAdmin').hidden = true; clearWatch();
   $('messages').replaceChildren(); $('people').replaceChildren(); $('pending').replaceChildren();
   $('message').value = ''; $('noticeInput').value = ''; $('notice').hidden = true;
   show('gate'); feedback(text);
@@ -202,6 +232,7 @@ function setNotice(text) { $('notice').hidden = !text; $('notice').textContent =
 socket.on('entered', data => {
   isHost = data.host; ownName = data.name; $('admin').hidden = !isHost;
   $('messages').replaceChildren(); setNotice(data.notice); show('chat'); feedback('');
+  $('watchAdmin').hidden = !isHost; receiveWatch(data.watch || null);
 });
 socket.on('people', people => {
   $('count').textContent = `참여 중인 사람 ${people.length}명`;
@@ -242,6 +273,129 @@ function offline() {
 }
 socket.on('disconnect', offline);
 socket.on('connect_error', offline);
+
+// YouTube IFrame API; guests explicitly opt in to synchronized playback.
+let player = null, playerReady = false, watchState = null, receivedAt = 0;
+let following = false, apiRequested = false, playerVideo = null, generation = 0;
+let lastPublish = 0;
+const watchInfo = text => $('watchInfo').textContent = text;
+function videoId(value) {
+  try {
+    const u = new URL(value.trim());
+    if (u.protocol !== 'https:' && u.protocol !== 'http:') return null;
+    const host = u.hostname.toLowerCase();
+    let id = null;
+    if (host === 'youtu.be') id = u.pathname.split('/')[1];
+    else if (['youtube.com','www.youtube.com','m.youtube.com','music.youtube.com'].includes(host)) {
+      if (u.pathname === '/watch') id = u.searchParams.get('v');
+      else if (/^\/(shorts|live|embed)\//.test(u.pathname)) id = u.pathname.split('/')[2];
+    }
+    return /^[A-Za-z0-9_-]{11}$/.test(id || '') ? id : null;
+  } catch { return null; }
+}
+function destroyPlayer() {
+  generation++; playerReady = false; playerVideo = null;
+  if (player) { try { player.destroy(); } catch {} player = null; }
+  const div = document.createElement('div'); div.id = 'ytPlayer';
+  $('watchVideo').replaceChildren(div);
+}
+function clearWatch() {
+  watchState = null; following = false; destroyPlayer();
+  $('watchVideo').hidden = true; $('watchActions').hidden = true;
+  $('watchLinkInput').value = ''; watchInfo('방장이 유튜브 영상을 등록하면 여기에 표시됩니다.');
+}
+function updateFollow() {
+  $('followBtn').hidden = isHost;
+  $('followBtn').textContent = following ? '동기화 해제' : '방장과 같이 보기';
+  $('syncBtn').hidden = isHost || !following;
+  $('publishBtn').hidden = !isHost;
+}
+function loadAPI() {
+  if (window.YT && typeof YT.Player === 'function') { ensurePlayer(); return; }
+  if (apiRequested) return;
+  apiRequested = true;
+  window.onYouTubeIframeAPIReady = ensurePlayer;
+  const script = document.createElement('script'); script.src = 'https://www.youtube.com/iframe_api';
+  script.onerror = () => { apiRequested = false; script.remove(); watchInfo('YouTube 연결 실패. 영상을 다시 등록하거나 YouTube에서 열어 주세요.'); };
+  document.head.append(script);
+}
+function ensurePlayer() {
+  if (!watchState || player || !window.YT || !YT.Player) return;
+  const thisGeneration = ++generation;
+  player = new YT.Player('ytPlayer', {
+    width:'100%', height:'100%', videoId:watchState.id,
+    playerVars:{ autoplay:0, controls:1, playsinline:1, origin:location.origin },
+    events:{
+      onReady: () => {
+        if (generation !== thisGeneration || !watchState) return;
+        playerReady = true; playerVideo = watchState.id;
+        player.cueVideoById({videoId:watchState.id,startSeconds:Math.floor(targetPosition())});
+        if (!isHost && following) alignWatch(true);
+        else watchInfo(isHost ? '영상을 재생하면 재생 위치를 자동 공유합니다.' : '같이 보기 버튼을 누르면 방장과 동기화됩니다.');
+      },
+      onStateChange: e => { if (generation === thisGeneration && isHost && [0,1,2].includes(e.data)) publishWatch(); },
+      onError: () => { if (generation === thisGeneration) watchInfo('이 영상은 삽입할 수 없거나 재생할 수 없습니다. 다른 영상 또는 YouTube에서 열기를 이용하세요.'); },
+      onAutoplayBlocked: () => { if (generation !== thisGeneration) return; following = false; updateFollow(); watchInfo('자동재생이 차단되었습니다. 플레이어에서 직접 재생한 뒤 같이 보기를 눌러 주세요.'); }
+    }
+  });
+}
+function targetPosition() {
+  if (!watchState) return 0;
+  return Math.max(0, watchState.position + (watchState.playing ? Math.max(0, performance.now()-receivedAt)/1000 : 0));
+}
+function receiveWatch(data) {
+  if (!data) { clearWatch(); return; }
+  if ($('chat').hidden) return;
+  const changed = !watchState || watchState.id !== data.id;
+  watchState = data; receivedAt = performance.now();
+  $('watchVideo').hidden = false; $('watchActions').hidden = false;
+  $('ytLink').href = 'https://www.youtube.com/watch?v=' + data.id;
+  updateFollow();
+  if (changed) {
+    // Recreate on a new video; no playback until the viewer opts in.
+    following = false; destroyPlayer(); updateFollow();
+    watchInfo('YouTube 플레이어 연결 중...'); loadAPI();
+  } else if (!player) loadAPI();
+  else if (!isHost && following) alignWatch(false);
+}
+function alignWatch(force) {
+  if (!playerReady || !watchState || !following || isHost) return;
+  try {
+    const pos = targetPosition(), state = player.getPlayerState();
+    if (force || Math.abs(player.getCurrentTime()-pos)>3) player.seekTo(pos,true);
+    if (watchState.playing && state !== YT.PlayerState.PLAYING && state !== YT.PlayerState.BUFFERING) player.playVideo();
+    if (!watchState.playing && [YT.PlayerState.PLAYING,YT.PlayerState.BUFFERING].includes(state)) player.pauseVideo();
+    watchInfo('방장과 동기화 중 · 광고 및 네트워크에 따라 차이가 날 수 있습니다.');
+  } catch { watchInfo('동기화 실패. YouTube 플레이어를 확인해 주세요.'); }
+}
+function publishWatch() {
+  if (!isHost || !playerReady || !watchState || !socket.connected) return;
+  try {
+    if (videoId(player.getVideoUrl()) !== watchState.id) return;
+    const state = player.getPlayerState();
+    if (![0,1,2].includes(state)) return;
+    const now = performance.now(); if (now-lastPublish<300) return; lastPublish=now;
+    socket.emit('watchSync',{id:watchState.id,position:player.getCurrentTime(),playing:state===YT.PlayerState.PLAYING});
+    watchInfo('재생 상태 공유 중 · 참여자는 같이 보기로 동기화할 수 있습니다.');
+  } catch {}
+}
+onForm('watchLinkForm', () => {
+  if (!isHost) return;
+  const id = videoId($('watchLinkInput').value);
+  if (!id) return watchInfo('올바른 YouTube 영상 링크를 붙여 넣어 주세요.');
+  $('watchLinkInput').value = ''; socket.emit('watchSet', id);
+});
+$('clearWatchBtn').onclick = () => { if (isHost && confirm('모든 참여자의 영상을 내릴까요?')) socket.emit('watchSet',null); };
+$('followBtn').onclick = () => {
+  if (isHost || !playerReady) return;
+  following = !following; updateFollow();
+  if (following) alignWatch(true); else watchInfo('동기화 해제 · 개인 재생 상태를 유지합니다.');
+};
+$('syncBtn').onclick = () => alignWatch(true);
+$('publishBtn').onclick = publishWatch;
+socket.on('watchState',receiveWatch);
+setInterval(publishWatch,4000);
+
 </script>
 </body>
 </html>

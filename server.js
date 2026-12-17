@@ -12,6 +12,11 @@ if (!password || password.length < 12) {
 app.get('/', (_, res) => res.sendFile(path.join(__dirname, 'index.html')));
 
 let host = null, notice = '';
+let watch = null;
+function watchSnapshot() {
+  if (!watch) return null;
+  return { id: watch.id, playing: watch.playing, position: watch.position + (watch.playing ? Math.max(0, Date.now() - watch.updatedAt) / 1000 : 0) };
+}
 const members = new Map();
 const pending = new Map();
 const clean = (value, limit) => typeof value === 'string' ? value.trim().slice(0, limit) : '';
@@ -28,14 +33,14 @@ function broadcast(event, data) {
 function enter(socket, name) {
   members.set(socket.id, name);
   pending.delete(socket.id);
-  socket.emit('entered', { name, host: socket.id === host, notice });
+  socket.emit('entered', { name, host: socket.id === host, notice, watch: watchSnapshot() });
   update();
 }
 function closeRoom() {
   for (const id of new Set([...members.keys(), ...pending.keys()])) {
     tell(id, 'exit', '방이 닫혔습니다.');
   }
-  host = null; notice = ''; members.clear(); pending.clear();
+  host = null; notice = ''; watch = null; members.clear(); pending.clear();
   update();
 }
 
@@ -90,6 +95,21 @@ io.on('connection', socket => {
     members.delete(id);
     tell(id, 'exit', '방장이 회원님을 내보냈습니다.');
     update();
+  });
+  let lastWatch = 0;
+  socket.on('watchSet', id => {
+    if (socket.id !== host) return;
+    if (id !== null && (typeof id !== 'string' || !/^[A-Za-z0-9_-]{11}$/.test(id))) return error('올바른 유튜브 영상 링크를 입력하세요.');
+    watch = id === null ? null : { id, playing: false, position: 0, updatedAt: Date.now() };
+    broadcast('watchState', watchSnapshot());
+  });
+  socket.on('watchSync', data => {
+    if (socket.id !== host || !watch || !data || data.id !== watch.id || typeof data.playing !== 'boolean' || !Number.isFinite(data.position) || data.position < 0 || data.position > 86400 * 7) return;
+    const now = Date.now();
+    if (now - lastWatch < 250) return;
+    lastWatch = now;
+    watch = { id: watch.id, playing: data.playing, position: data.position, updatedAt: now };
+    broadcast('watchState', watchSnapshot());
   });
   socket.on('closeRoom', () => { if (socket.id === host) closeRoom(); });
   socket.on('disconnect', () => {
